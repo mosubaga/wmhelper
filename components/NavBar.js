@@ -11,6 +11,7 @@ const navLinks = [
   { href: '/applications/', label: 'Applications' },
   { href: '/latex/', label: 'LaTeX' },
   { href: '/stats/', label: 'Statistics' },
+  { href: '/newton/', label: 'Newton' },
 ];
 
 export default function NavBar() {

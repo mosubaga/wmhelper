@@ -43,6 +43,12 @@ const features = [
     description: 'Import CSV data for descriptive statistics, charts, confidence intervals, tests, and regression.',
     href: '/stats/',
     icon: 'S'
+  },
+  {
+    title: 'Newton',
+    description: 'Simplify, factor, derive, integrate, and more with symbolic math.',
+    href: '/newton/',
+    icon: 'N'
   }
 ];
 

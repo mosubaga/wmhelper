@@ -357,6 +357,44 @@ body::after {
     0 0 0 1px rgba(187,163,216,0.20);
 }
 
+/* ── Radio group ── */
+.sakura-radio-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.sakura-radio {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  font-weight: 400;
+  padding: 0.35em 0.85em;
+  background: rgba(249,200,212,0.25);
+  border: 1px solid rgba(232,137,154,0.28);
+  border-radius: var(--r-pill);
+  color: var(--s-bark);
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s, transform 0.2s var(--ease-spring);
+}
+
+.sakura-radio:hover {
+  background: rgba(249,200,212,0.50);
+  border-color: var(--s-petal-deep);
+}
+
+.sakura-radio input[type='radio'] {
+  accent-color: var(--s-petal-deep);
+  cursor: pointer;
+}
+
+.sakura-radio:has(input:checked) {
+  background: var(--s-petal);
+  border-color: var(--s-petal-deep);
+}
+
 /* ── Select ── */
 .sakura-select {
   font-family: var(--font-body);
@@ -712,6 +750,17 @@ body::after {
 .result-display.error {
   color: #c44;
   font-size: 1rem;
+}
+
+/* Newton result (KaTeX-rendered) */
+.newton-result {
+  font-size: 1.3rem;
+  overflow-x: auto;
+  word-break: normal;
+}
+
+.newton-result .katex-display {
+  margin: 0;
 }
 
 /* Expression input */
