@@ -194,7 +194,11 @@ export default function Newton() {
             <div className="result-display newton-result" dangerouslySetInnerHTML={{ __html: katexHtml }} />
           ) : (
             <div className={`result-display ${error ? 'error' : ''}`}>
-              {result ? result.result : (error ? error : '...')}
+              {result ? result.result : (error ? error : (
+                <span style={{ fontSize: '0.95rem', fontWeight: 400, color: 'var(--s-ink-soft)' }}>
+                  Result will appear here
+                </span>
+              ))}
             </div>
           )}
         </div>

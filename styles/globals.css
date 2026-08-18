@@ -19,6 +19,12 @@
   --s-violet-deep:  #8B6BB1;   /* deep wisteria */
   --s-violet-mist:  #EDE5F8;   /* violet haze */
 
+  /* ── Button-only tones (deepened for AA-compliant white text) ── */
+  --s-petal-btn:       #C2506B;
+  --s-petal-btn-deep:  #A83857;
+  --s-violet-btn:      #7854A0;
+  --s-violet-btn-deep: #5F3F86;
+
   /* ── Neutrals ── */
   --s-ink:          #3D2B35;   /* deep ink */
   --s-ink-soft:     #7A5566;   /* soft ink */
@@ -101,8 +107,8 @@ body::after {
 .petal {
   position: absolute;
   top: -60px;
-  width: 24px;
-  height: 24px;
+  width: 18px;
+  height: 18px;
   will-change: transform, opacity;
   animation: petal-fall linear infinite;
 }
@@ -138,8 +144,8 @@ body::after {
 
 @keyframes petal-fall {
   0%   { transform: translateX(0px) translateY(-60px); opacity: 0; }
-  5%   { opacity: 1; }
-  85%  { opacity: 0.8; }
+  5%   { opacity: 0.5; }
+  85%  { opacity: 0.4; }
   100% { transform: translateX(var(--drift)) translateY(110vh); opacity: 0; }
 }
 
@@ -259,9 +265,9 @@ body::after {
 .sakura-btn:active { transform: scale(0.94) !important; }
 
 .sakura-btn-primary {
-  background: linear-gradient(135deg, var(--s-petal) 0%, var(--s-petal-deep) 100%);
+  background: linear-gradient(135deg, var(--s-petal-btn) 0%, var(--s-petal-btn-deep) 100%);
   color: #fff;
-  text-shadow: 0 1px 2px rgba(120,40,60,0.25);
+  text-shadow: 0 1px 2px rgba(60,10,20,0.35);
   box-shadow: 0 3px 16px var(--s-shadow-petal), 0 1px 3px rgba(0,0,0,0.08);
 }
 
@@ -271,9 +277,9 @@ body::after {
 }
 
 .sakura-btn-violet {
-  background: linear-gradient(135deg, var(--s-violet) 0%, var(--s-violet-deep) 100%);
+  background: linear-gradient(135deg, var(--s-violet-btn) 0%, var(--s-violet-btn-deep) 100%);
   color: #fff;
-  text-shadow: 0 1px 2px rgba(60,20,90,0.25);
+  text-shadow: 0 1px 2px rgba(30,10,50,0.35);
   box-shadow: 0 3px 16px var(--s-shadow-violet);
 }
 

@@ -68,7 +68,11 @@ export default function Calculator() {
         </div>
 
         <div className={`result-display ${error ? 'error' : ''}`}>
-          {error ? error : (result !== null ? result : '...')}
+          {error ? error : (result !== null ? result : (
+            <span style={{ fontSize: '0.95rem', fontWeight: 400, color: 'var(--s-ink-soft)' }}>
+              Result will appear here
+            </span>
+          ))}
         </div>
 
         <div className="mt-3">

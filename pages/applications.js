@@ -45,9 +45,9 @@ export default function Applications() {
 }
 
 function LoanCalculator() {
-  const [principal, setPrincipal] = useState(100000);
-  const [rate, setRate] = useState(5);
-  const [years, setYears] = useState(30);
+  const [principal, setPrincipal] = useState('100000');
+  const [rate, setRate] = useState('5');
+  const [years, setYears] = useState('30');
   const plotRef = useRef(null);
   const [Plotly, setPlotly] = useState(null);
 
@@ -65,18 +65,22 @@ function LoanCalculator() {
   }, []);
 
   const result = useMemo(() => {
-    if (principal <= 0 || rate <= 0 || years <= 0) {
+    const principalNum = parseFloat(principal) || 0;
+    const rateNum = parseFloat(rate) || 0;
+    const yearsNum = parseFloat(years) || 0;
+
+    if (principalNum <= 0 || rateNum <= 0 || yearsNum <= 0) {
       return null;
     }
 
-    const monthlyRate = rate / 100 / 12;
-    const months = years * 12;
-    const monthlyPayment = principal * monthlyRate * Math.pow(1 + monthlyRate, months)
+    const monthlyRate = rateNum / 100 / 12;
+    const months = yearsNum * 12;
+    const monthlyPayment = principalNum * monthlyRate * Math.pow(1 + monthlyRate, months)
       / (Math.pow(1 + monthlyRate, months) - 1);
     const totalPaid = monthlyPayment * months;
-    const totalInterest = totalPaid - principal;
+    const totalInterest = totalPaid - principalNum;
     const balances = [];
-    let balance = principal;
+    let balance = principalNum;
 
     for (let month = 0; month <= months; month++) {
       balances.push(balance);
@@ -103,8 +107,8 @@ function LoanCalculator() {
       type: 'scatter',
       mode: 'lines',
       fill: 'tozeroy',
-      fillcolor: 'rgba(249,200,212,0.3)',
-      line: { color: '#E8899A', width: 2 },
+      fillcolor: 'rgba(232,137,154,0.35)',
+      line: { color: '#D9647A', width: 2.5 },
       name: 'Remaining Balance',
     };
 
@@ -113,11 +117,11 @@ function LoanCalculator() {
       [trace],
       {
         paper_bgcolor: 'rgba(0,0,0,0)',
-        plot_bgcolor: 'rgba(255,255,255,0.5)',
+        plot_bgcolor: 'rgba(255,255,255,0.9)',
         font: { family: 'Noto Sans JP, sans-serif', color: '#3D2B35' },
         margin: { t: 30, r: 30, b: 50, l: 70 },
-        xaxis: { title: 'Month', gridcolor: 'rgba(232,137,154,0.2)' },
-        yaxis: { title: 'Balance ($)', gridcolor: 'rgba(187,163,216,0.2)' },
+        xaxis: { title: 'Month', gridcolor: 'rgba(200,200,200,0.4)', zerolinecolor: 'rgba(100,100,100,0.5)' },
+        yaxis: { title: 'Balance ($)', gridcolor: 'rgba(200,200,200,0.4)', zerolinecolor: 'rgba(100,100,100,0.5)' },
       },
       { responsive: true }
     );
@@ -129,34 +133,33 @@ function LoanCalculator() {
         <div className="mb-3">
           <label className="sakura-label">Principal ($)</label>
           <input
-            type="number"
+            type="text"
+            inputMode="decimal"
             className="sakura-input"
             value={principal}
-            onChange={(e) => setPrincipal(parseFloat(e.target.value) || 0)}
-            min="0"
+            onChange={(e) => setPrincipal(e.target.value)}
           />
         </div>
 
         <div className="mb-3">
           <label className="sakura-label">Annual Interest Rate (%)</label>
           <input
-            type="number"
+            type="text"
+            inputMode="decimal"
             className="sakura-input"
             value={rate}
-            onChange={(e) => setRate(parseFloat(e.target.value) || 0)}
-            min="0"
-            step="0.1"
+            onChange={(e) => setRate(e.target.value)}
           />
         </div>
 
         <div className="mb-3">
           <label className="sakura-label">Loan Term (years)</label>
           <input
-            type="number"
+            type="text"
+            inputMode="decimal"
             className="sakura-input"
             value={years}
-            onChange={(e) => setYears(parseInt(e.target.value) || 0)}
-            min="1"
+            onChange={(e) => setYears(e.target.value)}
           />
         </div>
 
@@ -207,10 +210,10 @@ function LoanCalculator() {
 }
 
 function InvestmentCalculator() {
-  const [initial, setInitial] = useState(10000);
-  const [annualContribution, setAnnualContribution] = useState(5000);
-  const [rate, setRate] = useState(7);
-  const [years, setYears] = useState(20);
+  const [initial, setInitial] = useState('10000');
+  const [annualContribution, setAnnualContribution] = useState('5000');
+  const [rate, setRate] = useState('7');
+  const [years, setYears] = useState('20');
   const plotRef = useRef(null);
   const [Plotly, setPlotly] = useState(null);
 
@@ -228,22 +231,27 @@ function InvestmentCalculator() {
   }, []);
 
   const result = useMemo(() => {
-    if (initial < 0 || annualContribution < 0 || rate <= -100 || years <= 0) return null;
+    const initialNum = parseFloat(initial) || 0;
+    const annualContributionNum = parseFloat(annualContribution) || 0;
+    const rateNum = parseFloat(rate) || 0;
+    const yearsNum = parseInt(years) || 0;
 
-    const annualRate = rate / 100;
-    const values = [initial];
-    let balance = initial;
+    if (initialNum < 0 || annualContributionNum < 0 || rateNum <= -100 || yearsNum <= 0) return null;
 
-    for (let year = 1; year <= years; year++) {
-      balance = balance * (1 + annualRate) + annualContribution;
+    const annualRate = rateNum / 100;
+    const values = [initialNum];
+    let balance = initialNum;
+
+    for (let year = 1; year <= yearsNum; year++) {
+      balance = balance * (1 + annualRate) + annualContributionNum;
       values.push(balance);
     }
 
-    const totalContributions = initial + annualContribution * years;
-    const totalGain = values[years] - totalContributions;
+    const totalContributions = initialNum + annualContributionNum * yearsNum;
+    const totalGain = values[yearsNum] - totalContributions;
 
     return {
-      finalValue: values[years].toFixed(2),
+      finalValue: values[yearsNum].toFixed(2),
       totalContributions: totalContributions.toFixed(2),
       totalGain: totalGain.toFixed(2),
       values,
@@ -263,8 +271,8 @@ function InvestmentCalculator() {
       type: 'scatter',
       mode: 'lines',
       fill: 'tozeroy',
-      fillcolor: 'rgba(187,163,216,0.3)',
-      line: { color: '#8B6BB1', width: 2 },
+      fillcolor: 'rgba(139,107,177,0.35)',
+      line: { color: '#7854A0', width: 2.5 },
       name: 'Portfolio Value',
     };
 
@@ -273,11 +281,11 @@ function InvestmentCalculator() {
       [trace],
       {
         paper_bgcolor: 'rgba(0,0,0,0)',
-        plot_bgcolor: 'rgba(255,255,255,0.5)',
+        plot_bgcolor: 'rgba(255,255,255,0.9)',
         font: { family: 'Noto Sans JP, sans-serif', color: '#3D2B35' },
         margin: { t: 30, r: 30, b: 50, l: 70 },
-        xaxis: { title: 'Year', gridcolor: 'rgba(232,137,154,0.2)' },
-        yaxis: { title: 'Value ($)', gridcolor: 'rgba(187,163,216,0.2)' },
+        xaxis: { title: 'Year', gridcolor: 'rgba(200,200,200,0.4)', zerolinecolor: 'rgba(100,100,100,0.5)' },
+        yaxis: { title: 'Value ($)', gridcolor: 'rgba(200,200,200,0.4)', zerolinecolor: 'rgba(100,100,100,0.5)' },
       },
       { responsive: true }
     );
@@ -289,44 +297,44 @@ function InvestmentCalculator() {
         <div className="mb-3">
           <label className="sakura-label">Initial Investment ($)</label>
           <input
-            type="number"
+            type="text"
+            inputMode="decimal"
             className="sakura-input"
             value={initial}
-            onChange={(e) => setInitial(parseFloat(e.target.value) || 0)}
-            min="0"
+            onChange={(e) => setInitial(e.target.value)}
           />
         </div>
 
         <div className="mb-3">
           <label className="sakura-label">Annual Contribution ($)</label>
           <input
-            type="number"
+            type="text"
+            inputMode="decimal"
             className="sakura-input"
             value={annualContribution}
-            onChange={(e) => setAnnualContribution(parseFloat(e.target.value) || 0)}
-            min="0"
+            onChange={(e) => setAnnualContribution(e.target.value)}
           />
         </div>
 
         <div className="mb-3">
           <label className="sakura-label">Annual Return Rate (%)</label>
           <input
-            type="number"
+            type="text"
+            inputMode="decimal"
             className="sakura-input"
             value={rate}
-            onChange={(e) => setRate(parseFloat(e.target.value) || 0)}
-            step="0.1"
+            onChange={(e) => setRate(e.target.value)}
           />
         </div>
 
         <div className="mb-3">
           <label className="sakura-label">Time Horizon (years)</label>
           <input
-            type="number"
+            type="text"
+            inputMode="decimal"
             className="sakura-input"
             value={years}
-            onChange={(e) => setYears(parseInt(e.target.value) || 0)}
-            min="1"
+            onChange={(e) => setYears(e.target.value)}
           />
         </div>
 
@@ -376,7 +384,7 @@ function InvestmentCalculator() {
   );
 }
 
-function ConverterCard({ label1, label2, toSecond, toFirst, formula, step = '0.1' }) {
+function ConverterCard({ label1, label2, toSecond, toFirst, formula }) {
   const [firstValue, setFirstValue] = useState('');
   const [secondValue, setSecondValue] = useState('');
 
@@ -397,12 +405,12 @@ function ConverterCard({ label1, label2, toSecond, toFirst, formula, step = '0.1
       <div className="mb-3">
         <label className="sakura-label">{label1}</label>
         <input
-          type="number"
+          type="text"
+          inputMode="decimal"
           className="sakura-input"
           value={firstValue}
           onChange={(e) => updateFirst(e.target.value)}
           placeholder={`Enter ${label1}`}
-          step={step}
         />
       </div>
 
@@ -413,12 +421,12 @@ function ConverterCard({ label1, label2, toSecond, toFirst, formula, step = '0.1
       <div className="mb-3">
         <label className="sakura-label">{label2}</label>
         <input
-          type="number"
+          type="text"
+          inputMode="decimal"
           className="sakura-input"
           value={secondValue}
           onChange={(e) => updateSecond(e.target.value)}
           placeholder={`Enter ${label2}`}
-          step={step}
         />
       </div>
 
