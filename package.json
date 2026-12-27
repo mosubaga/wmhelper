@@ -9,10 +9,10 @@
     "lint": "eslint"
   },
   "dependencies": {
-    "katex": "^0.17.0",
+    "katex": "^0.19.4",
     "mathjs": "^15.2.0",
     "ml-matrix": "^6.12.2",
-    "next": "16.2.6",
+    "next": "16.4.5",
     "plotly.js-cartesian-dist-min": "^3.7.0",
     "plotly.js-gl3d-dist-min": "^3.7.0",
     "react": "19.2.4",
@@ -25,7 +25,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.2.4",
+    "eslint-config-next": "16.4.5",
     "tailwindcss": "^4",
     "typescript": "^5"
   }
