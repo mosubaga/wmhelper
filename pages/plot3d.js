@@ -1,5 +1,7 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import Head from 'next/head';
+import Announcer from '../components/Announcer';
+import Field from '../components/Field';
 import { createEvaluator, parseFunction, generateRange } from '../lib/calculator';
 
 const DEFAULT_RANGE = [-5, 5];
@@ -10,32 +12,24 @@ export default function Plot3D() {
   const [xRange, setXRange] = useState({ min: -5, max: 5 });
   const [yRange, setYRange] = useState({ min: -5, max: 5 });
   const [showGrid, setShowGrid] = useState(true);
-  const [error, setError] = useState(null);
 
   const plotRef = useRef(null);
   const [Plotly, setPlotly] = useState(null);
 
   // Dynamic import of Plotly; purge on unmount to avoid memory leaks
   useEffect(() => {
-    import('plotly.js-dist-min').then((module) => {
+    import('plotly.js-gl3d-dist-min').then((module) => {
       setPlotly(module.default);
     });
+    const plotElement = plotRef.current;
     return () => {
-      if (plotRef.current) {
-        import('plotly.js-dist-min').then((m) => m.default.purge(plotRef.current));
-      }
+      import('plotly.js-gl3d-dist-min').then((m) => m.default.purge(plotElement));
     };
   }, []);
 
-  // Update plot
-  useEffect(() => {
-    if (!Plotly || !plotRef.current) return;
-
+  const { xValues, yValues, zValues, error } = useMemo(() => {
     const parsed = parseFunction(expression, 'z');
-    if (!parsed.trim()) {
-      setError('Please enter a function');
-      return;
-    }
+    if (!parsed.trim()) return { error: 'Please enter a function' };
 
     const xValues = generateRange(xRange.min, xRange.max, GRID_SIZE);
     const yValues = generateRange(yRange.min, yRange.max, GRID_SIZE);
@@ -55,13 +49,17 @@ export default function Plot3D() {
       zValues.push(row);
     }
 
-    if (allNull) {
-      setError('Failed to evaluate surface. Check your expression.');
+    if (allNull) return { error: 'Failed to evaluate surface. Check your expression.' };
+    return { xValues, yValues, zValues, error: null };
+  }, [expression, xRange, yRange]);
+
+  // Update plot
+  useEffect(() => {
+    if (!Plotly || !plotRef.current) return;
+    if (error) {
       Plotly.purge(plotRef.current);
       return;
     }
-
-    setError(null);
 
     const trace = {
       type: 'surface',
@@ -106,7 +104,7 @@ export default function Plot3D() {
     };
 
     Plotly.react(plotRef.current, [trace], layout, { responsive: true });
-  }, [Plotly, expression, xRange, yRange, showGrid]);
+  }, [Plotly, xValues, yValues, zValues, error, showGrid]);
 
   const handleRangeChange = (axis, bound, value) => {
     const num = parseFloat(value);
@@ -133,55 +131,50 @@ export default function Plot3D() {
 
       <div className="grid-2">
         <div className="sakura-card">
-          <div className="mb-3">
-            <label className="sakura-label">Function</label>
-            <input
-              type="text"
-              className="sakura-input expression-input"
-              value={expression}
-              onChange={(e) => setExpression(e.target.value)}
-              placeholder="z = sin(x) * cos(y)"
-            />
-          </div>
+          <Field
+            label="Function"
+            type="text"
+            inputClassName="expression-input"
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? 'surface-error' : undefined}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            value={expression}
+            onChange={(e) => setExpression(e.target.value)}
+            placeholder="z = sin(x) * cos(y)"
+          />
 
           <div className="grid-3 mb-3">
-            <div>
-              <label className="sakura-label">X Min</label>
-              <input
-                type="number"
-                className="sakura-input"
-                value={xRange.min}
-                onChange={(e) => handleRangeChange('x', 'min', e.target.value)}
-              />
-            </div>
-            <div>
-              <label className="sakura-label">X Max</label>
-              <input
-                type="number"
-                className="sakura-input"
-                value={xRange.max}
-                onChange={(e) => handleRangeChange('x', 'max', e.target.value)}
-              />
-            </div>
+            <Field
+              label="X Min"
+              className=""
+              type="number"
+              value={xRange.min}
+              onChange={(e) => handleRangeChange('x', 'min', e.target.value)}
+            />
+            <Field
+              label="X Max"
+              className=""
+              type="number"
+              value={xRange.max}
+              onChange={(e) => handleRangeChange('x', 'max', e.target.value)}
+            />
             <div></div>
-            <div>
-              <label className="sakura-label">Y Min</label>
-              <input
-                type="number"
-                className="sakura-input"
-                value={yRange.min}
-                onChange={(e) => handleRangeChange('y', 'min', e.target.value)}
-              />
-            </div>
-            <div>
-              <label className="sakura-label">Y Max</label>
-              <input
-                type="number"
-                className="sakura-input"
-                value={yRange.max}
-                onChange={(e) => handleRangeChange('y', 'max', e.target.value)}
-              />
-            </div>
+            <Field
+              label="Y Min"
+              className=""
+              type="number"
+              value={yRange.min}
+              onChange={(e) => handleRangeChange('y', 'min', e.target.value)}
+            />
+            <Field
+              label="Y Max"
+              className=""
+              type="number"
+              value={yRange.max}
+              onChange={(e) => handleRangeChange('y', 'max', e.target.value)}
+            />
           </div>
 
           <button
@@ -191,10 +184,11 @@ export default function Plot3D() {
             {showGrid ? 'Hide Grid' : 'Show Grid'}
           </button>
 
-          {error && <div className="sakura-error mt-2">{error}</div>}
+          <Announcer message={error ? `Error: ${error}` : ''} />
+          {error && <div id="surface-error" className="sakura-error mt-2">{error}</div>}
         </div>
 
-        <div className="sakura-card">
+        <figure className="sakura-card">
           <div className="plot-container" ref={plotRef} style={{ minHeight: '450px' }}>
             {!Plotly && (
               <div style={{
@@ -208,7 +202,12 @@ export default function Plot3D() {
               </div>
             )}
           </div>
-        </div>
+          <figcaption className="visually-hidden">
+            {error
+              ? 'No surface is shown.'
+              : `3D surface of ${expression} for x from ${xRange.min} to ${xRange.max} and y from ${yRange.min} to ${yRange.max}.`}
+          </figcaption>
+        </figure>
       </div>
     </>
   );

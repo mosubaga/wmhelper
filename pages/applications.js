@@ -1,5 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Head from 'next/head';
+import Announcer from '../components/Announcer';
+import Field from '../components/Field';
+import { TabList, TabPanel } from '../components/Tabs';
+
+const TABS = [
+  { id: 'loan', label: 'Loan Calculator' },
+  { id: 'investment', label: 'Investment Growth' },
+  { id: 'unit', label: 'Unit Converter' },
+];
 
 export default function Applications() {
   const [activeTab, setActiveTab] = useState('loan');
@@ -16,30 +25,13 @@ export default function Applications() {
         <p>Practical financial calculations powered by simple arithmetic.</p>
       </div>
 
-      <div className="tabs">
-        <button
-          className={`tab ${activeTab === 'loan' ? 'active' : ''}`}
-          onClick={() => setActiveTab('loan')}
-        >
-          Loan Calculator
-        </button>
-        <button
-          className={`tab ${activeTab === 'investment' ? 'active' : ''}`}
-          onClick={() => setActiveTab('investment')}
-        >
-          Investment Growth
-        </button>
-        <button
-          className={`tab ${activeTab === 'unit' ? 'active' : ''}`}
-          onClick={() => setActiveTab('unit')}
-        >
-          Unit Converter
-        </button>
-      </div>
+      <TabList id="app" label="Calculators" tabs={TABS} selected={activeTab} onSelect={setActiveTab} />
 
-      {activeTab === 'loan' && <LoanCalculator />}
-      {activeTab === 'investment' && <InvestmentCalculator />}
-      {activeTab === 'unit' && <UnitConverter />}
+      <TabPanel id="app" tab={activeTab}>
+        {activeTab === 'loan' && <LoanCalculator />}
+        {activeTab === 'investment' && <InvestmentCalculator />}
+        {activeTab === 'unit' && <UnitConverter />}
+      </TabPanel>
     </>
   );
 }
@@ -52,14 +44,14 @@ function LoanCalculator() {
   const [Plotly, setPlotly] = useState(null);
 
   useEffect(() => {
-    import('plotly.js-dist-min').then((module) => {
+    import('plotly.js-cartesian-dist-min').then((module) => {
       setPlotly(module.default);
     });
 
     const plotElement = plotRef.current;
     return () => {
       if (plotElement) {
-        import('plotly.js-dist-min').then((m) => m.default.purge(plotElement));
+        import('plotly.js-cartesian-dist-min').then((m) => m.default.purge(plotElement));
       }
     };
   }, []);
@@ -130,45 +122,37 @@ function LoanCalculator() {
   return (
     <div className="grid-2">
       <div className="sakura-card">
-        <div className="mb-3">
-          <label className="sakura-label">Principal ($)</label>
-          <input
-            type="text"
-            inputMode="decimal"
-            className="sakura-input"
-            value={principal}
-            onChange={(e) => setPrincipal(e.target.value)}
-          />
-        </div>
+        <Field
+          label="Principal ($)"
+          type="text"
+          inputMode="decimal"
+          value={principal}
+          onChange={(e) => setPrincipal(e.target.value)}
+        />
 
-        <div className="mb-3">
-          <label className="sakura-label">Annual Interest Rate (%)</label>
-          <input
-            type="text"
-            inputMode="decimal"
-            className="sakura-input"
-            value={rate}
-            onChange={(e) => setRate(e.target.value)}
-          />
-        </div>
+        <Field
+          label="Annual Interest Rate (%)"
+          type="text"
+          inputMode="decimal"
+          value={rate}
+          onChange={(e) => setRate(e.target.value)}
+        />
 
-        <div className="mb-3">
-          <label className="sakura-label">Loan Term (years)</label>
-          <input
-            type="text"
-            inputMode="decimal"
-            className="sakura-input"
-            value={years}
-            onChange={(e) => setYears(e.target.value)}
-          />
-        </div>
+        <Field
+          label="Loan Term (years)"
+          type="text"
+          inputMode="decimal"
+          value={years}
+          onChange={(e) => setYears(e.target.value)}
+        />
 
+        <Announcer message={result ? `Monthly payment: $${result.monthlyPayment}. Total interest: $${result.totalInterest}.` : 'Enter values above zero.'} />
         {result && (
           <div style={{ marginTop: '1.5rem' }}>
             <hr className="sakura-divider" />
             <div style={{ display: 'grid', gap: '1rem' }}>
               <div>
-                <label className="sakura-label">Monthly Payment</label>
+                <div className="sakura-label">Monthly Payment</div>
                 <div className="result-display" style={{ fontSize: '1.5rem', minHeight: 'auto', padding: '1rem' }}>
                   ${result.monthlyPayment}
                 </div>
@@ -176,12 +160,12 @@ function LoanCalculator() {
 
               <div className="grid-2" style={{ gap: '1rem' }}>
                 <div>
-                  <label className="sakura-label">Total Paid</label>
+                  <div className="sakura-label">Total Paid</div>
                   <div style={{ fontSize: '1.1rem', fontWeight: 500 }}>${result.totalPaid}</div>
                 </div>
                 <div>
-                  <label className="sakura-label">Total Interest</label>
-                  <div style={{ fontSize: '1.1rem', fontWeight: 500, color: '#c44' }}>${result.totalInterest}</div>
+                  <div className="sakura-label">Total Interest</div>
+                  <div style={{ fontSize: '1.1rem', fontWeight: 500, color: '#b03030' }}>${result.totalInterest}</div>
                 </div>
               </div>
             </div>
@@ -190,20 +174,25 @@ function LoanCalculator() {
       </div>
 
       <div className="sakura-card">
-        <h3 className="sakura-heading sakura-heading-sm mb-2">Amortization Chart</h3>
-        <div className="plot-container" ref={plotRef}>
-          {!result && (
-            <div style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              height: '300px',
-              color: 'var(--s-ink-soft)',
-            }}>
-              Enter loan details to see the amortization chart.
-            </div>
-          )}
-        </div>
+        <h2 className="sakura-heading sakura-heading-sm mb-2">Amortization Chart</h2>
+        <figure>
+          <div className="plot-container" ref={plotRef}>
+            {!result && (
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                height: '300px',
+                color: 'var(--s-ink-soft)',
+              }}>
+                Enter loan details to see the amortization chart.
+              </div>
+            )}
+          </div>
+          <figcaption className="visually-hidden">
+            {result && `Line graph. The balance falls from $${result.balances[0].toFixed(2)} to zero over ${result.balances.length - 1} months.`}
+          </figcaption>
+        </figure>
       </div>
     </div>
   );
@@ -218,14 +207,14 @@ function InvestmentCalculator() {
   const [Plotly, setPlotly] = useState(null);
 
   useEffect(() => {
-    import('plotly.js-dist-min').then((module) => {
+    import('plotly.js-cartesian-dist-min').then((module) => {
       setPlotly(module.default);
     });
 
     const plotElement = plotRef.current;
     return () => {
       if (plotElement) {
-        import('plotly.js-dist-min').then((m) => m.default.purge(plotElement));
+        import('plotly.js-cartesian-dist-min').then((m) => m.default.purge(plotElement));
       }
     };
   }, []);
@@ -294,56 +283,45 @@ function InvestmentCalculator() {
   return (
     <div className="grid-2">
       <div className="sakura-card">
-        <div className="mb-3">
-          <label className="sakura-label">Initial Investment ($)</label>
-          <input
-            type="text"
-            inputMode="decimal"
-            className="sakura-input"
-            value={initial}
-            onChange={(e) => setInitial(e.target.value)}
-          />
-        </div>
+        <Field
+          label="Initial Investment ($)"
+          type="text"
+          inputMode="decimal"
+          value={initial}
+          onChange={(e) => setInitial(e.target.value)}
+        />
 
-        <div className="mb-3">
-          <label className="sakura-label">Annual Contribution ($)</label>
-          <input
-            type="text"
-            inputMode="decimal"
-            className="sakura-input"
-            value={annualContribution}
-            onChange={(e) => setAnnualContribution(e.target.value)}
-          />
-        </div>
+        <Field
+          label="Annual Contribution ($)"
+          type="text"
+          inputMode="decimal"
+          value={annualContribution}
+          onChange={(e) => setAnnualContribution(e.target.value)}
+        />
 
-        <div className="mb-3">
-          <label className="sakura-label">Annual Return Rate (%)</label>
-          <input
-            type="text"
-            inputMode="decimal"
-            className="sakura-input"
-            value={rate}
-            onChange={(e) => setRate(e.target.value)}
-          />
-        </div>
+        <Field
+          label="Annual Return Rate (%)"
+          type="text"
+          inputMode="decimal"
+          value={rate}
+          onChange={(e) => setRate(e.target.value)}
+        />
 
-        <div className="mb-3">
-          <label className="sakura-label">Time Horizon (years)</label>
-          <input
-            type="text"
-            inputMode="decimal"
-            className="sakura-input"
-            value={years}
-            onChange={(e) => setYears(e.target.value)}
-          />
-        </div>
+        <Field
+          label="Time Horizon (years)"
+          type="text"
+          inputMode="decimal"
+          value={years}
+          onChange={(e) => setYears(e.target.value)}
+        />
 
+        <Announcer message={result ? `Final value: $${result.finalValue}. Growth: ${formattedGain}.` : 'Enter a valid amount, rate and number of years.'} />
         {result && (
           <div style={{ marginTop: '1.5rem' }}>
             <hr className="sakura-divider" />
             <div style={{ display: 'grid', gap: '1rem' }}>
               <div>
-                <label className="sakura-label">Final Value</label>
+                <div className="sakura-label">Final Value</div>
                 <div className="result-display" style={{ fontSize: '1.5rem', minHeight: 'auto', padding: '1rem' }}>
                   ${result.finalValue}
                 </div>
@@ -351,12 +329,12 @@ function InvestmentCalculator() {
 
               <div className="grid-2" style={{ gap: '1rem' }}>
                 <div>
-                  <label className="sakura-label">Total Contributions</label>
+                  <div className="sakura-label">Total Contributions</div>
                   <div style={{ fontSize: '1.1rem', fontWeight: 500 }}>${result.totalContributions}</div>
                 </div>
                 <div>
-                  <label className="sakura-label">Investment Growth</label>
-                  <div style={{ fontSize: '1.1rem', fontWeight: 500, color: '#5a9f68' }}>{formattedGain}</div>
+                  <div className="sakura-label">Investment Growth</div>
+                  <div style={{ fontSize: '1.1rem', fontWeight: 500, color: '#3a7548' }}>{formattedGain}</div>
                 </div>
               </div>
             </div>
@@ -365,20 +343,25 @@ function InvestmentCalculator() {
       </div>
 
       <div className="sakura-card">
-        <h3 className="sakura-heading sakura-heading-sm mb-2">Growth Curve</h3>
-        <div className="plot-container" ref={plotRef}>
-          {!result && (
-            <div style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              height: '300px',
-              color: 'var(--s-ink-soft)',
-            }}>
-              Enter investment details to see the growth curve.
-            </div>
-          )}
-        </div>
+        <h2 className="sakura-heading sakura-heading-sm mb-2">Growth Curve</h2>
+        <figure>
+          <div className="plot-container" ref={plotRef}>
+            {!result && (
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                height: '300px',
+                color: 'var(--s-ink-soft)',
+              }}>
+                Enter investment details to see the growth curve.
+              </div>
+            )}
+          </div>
+          <figcaption className="visually-hidden">
+            {result && `Line graph. The value goes from $${result.values[0].toFixed(2)} to $${result.finalValue} over ${result.values.length - 1} years.`}
+          </figcaption>
+        </figure>
       </div>
     </div>
   );
@@ -402,37 +385,32 @@ function ConverterCard({ label1, label2, toSecond, toFirst, formula }) {
 
   return (
     <div>
-      <div className="mb-3">
-        <label className="sakura-label">{label1}</label>
-        <input
-          type="text"
-          inputMode="decimal"
-          className="sakura-input"
-          value={firstValue}
-          onChange={(e) => updateFirst(e.target.value)}
-          placeholder={`Enter ${label1}`}
-        />
-      </div>
+      <Field
+        label={label1}
+        type="text"
+        inputMode="decimal"
+        value={firstValue}
+        onChange={(e) => updateFirst(e.target.value)}
+        placeholder={`Enter ${label1}`}
+      />
 
-      <div style={{ textAlign: 'center', fontSize: '1.5rem', color: 'var(--s-ink-soft)', marginBottom: '1rem' }}>
+      <div style={{ textAlign: 'center', fontSize: '1.5rem', color: 'var(--s-ink-soft)', marginBottom: '1rem' }} aria-hidden="true">
         ⇅
       </div>
 
-      <div className="mb-3">
-        <label className="sakura-label">{label2}</label>
-        <input
-          type="text"
-          inputMode="decimal"
-          className="sakura-input"
-          value={secondValue}
-          onChange={(e) => updateSecond(e.target.value)}
-          placeholder={`Enter ${label2}`}
-        />
-      </div>
+      <Field
+        label={label2}
+        type="text"
+        inputMode="decimal"
+        value={secondValue}
+        onChange={(e) => updateSecond(e.target.value)}
+        placeholder={`Enter ${label2}`}
+      />
 
       <div style={{ fontSize: '0.8rem', color: 'var(--s-ink-soft)' }}>
         {formula}
       </div>
+      <Announcer message={firstValue && secondValue ? `${firstValue} ${label1} is ${secondValue} ${label2}` : ''} />
     </div>
   );
 }
@@ -477,7 +455,7 @@ function UnitConverter() {
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1.5rem' }}>
       {converters.map((converter) => (
         <div key={converter.title} className="sakura-card">
-          <h3 className="sakura-heading sakura-heading-sm mb-2">{converter.title}</h3>
+          <h2 className="sakura-heading sakura-heading-sm mb-2">{converter.title}</h2>
           <ConverterCard
             label1={converter.label1}
             label2={converter.label2}

@@ -1,37 +1,61 @@
 import { useState, useEffect, useRef } from 'react';
 import Head from 'next/head';
+import { useRouter } from 'next/router';
+import Announcer from '../components/Announcer';
 import { createEvaluator, parseFunction, generateRange } from '../lib/calculator';
 
 const COLORS = ['#E8899A', '#8B6BB1', '#7A4B3A', '#5a9f68', '#4a7fb5'];
 const MAX_FUNCTIONS = 5;
-const DEFAULT_RANGE = [-10, 10];
+const DEFAULT_RANGE = ['-10', '10'];
 const SAMPLE_POINTS = 500;
 
+// Validate at x=1 (not x=0) — log(x), 1/x, sqrt(x) are undefined at 0
+function getFunctionError(expr) {
+  if (!expr.trim()) return null;
+  const evaluate = createEvaluator(parseFunction(expr, 'y'));
+  return [1, -1, 2].some(x => evaluate({ x }) !== null) ? null : 'Invalid function';
+}
+
 export default function Plot2D() {
+  const router = useRouter();
   const [functions, setFunctions] = useState([
     { id: 1, expr: 'y = sin(x)', visible: true, error: null }
   ]);
   const nextId = useRef(2);
-  const [xMin, setXMin] = useState(-10);
-  const [xMax, setXMax] = useState(10);
+  // Kept as typed, so that partial input like "-" or an empty field is allowed
+  const [xMinText, setXMinText] = useState(DEFAULT_RANGE[0]);
+  const [xMaxText, setXMaxText] = useState(DEFAULT_RANGE[1]);
+  const xMin = parseFloat(xMinText);
+  const xMax = parseFloat(xMaxText);
+  const rangeError = xMin < xMax ? null : 'Enter an x min that is smaller than x max.';
   const plotRef = useRef(null);
   const [Plotly, setPlotly] = useState(null);
 
+  // Open with the function passed as ?f=... (e.g. from the calculator page).
+  // The query is empty until the router is ready, because the page is prerendered.
+  const [appliedQuery, setAppliedQuery] = useState(null);
+  const queryFunction = router.isReady && typeof router.query.f === 'string' ? router.query.f : null;
+  if (queryFunction && queryFunction !== appliedQuery) {
+    const expr = `y = ${queryFunction}`;
+    setAppliedQuery(queryFunction);
+    setFunctions([{ id: 1, expr, visible: true, error: getFunctionError(expr) }]);
+  }
+
   // Dynamic import of Plotly; purge on unmount to avoid memory leaks
   useEffect(() => {
-    import('plotly.js-dist-min').then((module) => {
+    import('plotly.js-cartesian-dist-min').then((module) => {
       setPlotly(module.default);
     });
+    const plotElement = plotRef.current;
     return () => {
-      if (plotRef.current) {
-        import('plotly.js-dist-min').then((m) => m.default.purge(plotRef.current));
-      }
+      import('plotly.js-cartesian-dist-min').then((m) => m.default.purge(plotElement));
     };
   }, []);
 
   // Update plot when functions or range change
   useEffect(() => {
-    if (!Plotly || !plotRef.current) return;
+    // While the range is incomplete, the last valid plot stays on screen
+    if (!Plotly || !plotRef.current || rangeError) return;
 
     const xValues = generateRange(xMin, xMax, SAMPLE_POINTS);
     const traces = [];
@@ -92,7 +116,7 @@ export default function Plot2D() {
     };
 
     Plotly.react(plotRef.current, traces, layout, config);
-  }, [Plotly, functions, xMin, xMax]);
+  }, [Plotly, functions, xMin, xMax, rangeError]);
 
   const addFunction = () => {
     if (functions.length < MAX_FUNCTIONS) {
@@ -108,18 +132,7 @@ export default function Plot2D() {
 
   const updateFunction = (idx, expr) => {
     const updated = [...functions];
-    updated[idx] = { ...updated[idx], expr };
-
-    // Validate at x=1 (not x=0) — log(x), 1/x, sqrt(x) are undefined at 0
-    if (expr.trim()) {
-      const parsed = parseFunction(expr, 'y');
-      const evaluate = createEvaluator(parsed);
-      const isValid = [1, -1, 2].some(x => evaluate({ x }) !== null);
-      updated[idx].error = isValid ? null : 'Invalid function';
-    } else {
-      updated[idx].error = null;
-    }
-
+    updated[idx] = { ...updated[idx], expr, error: getFunctionError(expr) };
     setFunctions(updated);
   };
 
@@ -134,9 +147,13 @@ export default function Plot2D() {
   };
 
   const resetView = () => {
-    setXMin(-10);
-    setXMax(10);
+    setXMinText(DEFAULT_RANGE[0]);
+    setXMaxText(DEFAULT_RANGE[1]);
   };
+
+  const problems = functions.filter(f => f.error).map(f => `${f.expr}: ${f.error}`);
+  if (rangeError) problems.push(rangeError);
+  const shown = functions.filter(f => f.visible && f.expr.trim() && !f.error).map(f => f.expr);
 
   return (
     <>
@@ -155,25 +172,39 @@ export default function Plot2D() {
         <div className="function-inputs">
           {functions.map((func, idx) => (
             <div key={func.id} className="function-input-row">
-              <div
+              <button
+                type="button"
                 className="function-color"
-                style={{ backgroundColor: COLORS[idx % COLORS.length] }}
+                style={{
+                  borderColor: COLORS[idx % COLORS.length],
+                  backgroundColor: func.visible ? COLORS[idx % COLORS.length] : '#fff',
+                }}
+                aria-label={`Show function ${idx + 1}`}
+                aria-pressed={func.visible}
                 onClick={() => toggleVisibility(idx)}
                 title={func.visible ? 'Click to hide' : 'Click to show'}
               >
                 {func.visible ? '' : 'H'}
-              </div>
+              </button>
               <input
                 type="text"
                 className="sakura-input expression-input"
                 value={func.expr}
                 onChange={(e) => updateFunction(idx, e.target.value)}
+                aria-label={`Function ${idx + 1}`}
+                aria-invalid={Boolean(func.error)}
+                aria-describedby={func.error ? 'plot-problems' : undefined}
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
                 placeholder="y = sin(x)"
                 style={{ flex: 1 }}
               />
               {functions.length > 1 && (
                 <button
+                  type="button"
                   className="function-remove-btn"
+                  aria-label={`Remove function ${idx + 1}`}
                   onClick={() => removeFunction(idx)}
                   title="Remove function"
                 >
@@ -184,11 +215,10 @@ export default function Plot2D() {
           ))}
         </div>
 
-        {functions.some(f => f.error) && (
-          <div className="sakura-warning mt-2" style={{ fontSize: '0.85rem' }}>
-            {functions.filter(f => f.error).map((f, i) => (
-              <div key={i}>{f.expr}: {f.error}</div>
-            ))}
+        <Announcer message={problems.join(' ')} />
+        {problems.length > 0 && (
+          <div id="plot-problems" className="sakura-warning mt-2" style={{ fontSize: '0.85rem' }}>
+            {problems.map((problem, i) => <div key={i}>{problem}</div>)}
           </div>
         )}
 
@@ -207,8 +237,11 @@ export default function Plot2D() {
               <input
                 type="number"
                 className="sakura-input range-input"
-                value={xMin}
-                onChange={(e) => setXMin(parseFloat(e.target.value) || -10)}
+                step="any"
+                value={xMinText}
+                onChange={(e) => setXMinText(e.target.value)}
+                aria-invalid={Boolean(rangeError)}
+                aria-describedby={rangeError ? 'plot-problems' : undefined}
               />
             </label>
             <label>
@@ -216,8 +249,11 @@ export default function Plot2D() {
               <input
                 type="number"
                 className="sakura-input range-input"
-                value={xMax}
-                onChange={(e) => setXMax(parseFloat(e.target.value) || 10)}
+                step="any"
+                value={xMaxText}
+                onChange={(e) => setXMaxText(e.target.value)}
+                aria-invalid={Boolean(rangeError)}
+                aria-describedby={rangeError ? 'plot-problems' : undefined}
               />
             </label>
           </div>
@@ -234,7 +270,7 @@ export default function Plot2D() {
       </div>
 
       {/* Large plot area below */}
-      <div className="sakura-card plot-card">
+      <figure className="sakura-card plot-card">
         <div className="plot-container-large" ref={plotRef}>
           {!Plotly && (
             <div className="plot-loading">
@@ -242,7 +278,12 @@ export default function Plot2D() {
             </div>
           )}
         </div>
-      </div>
+        <figcaption className="visually-hidden">
+          {shown.length > 0
+            ? `Line graph of ${shown.join(', ')} for x from ${xMinText} to ${xMaxText}.`
+            : 'Empty graph. No functions are shown.'}
+        </figcaption>
+      </figure>
 
       <style jsx>{`
         .function-inputs {
@@ -267,10 +308,10 @@ export default function Plot2D() {
           align-items: center;
           justify-content: center;
           font-size: 0.7rem;
-          color: white;
+          color: var(--s-ink);
           font-weight: bold;
           transition: transform 0.2s, opacity 0.2s;
-          border: 2px solid rgba(255,255,255,0.5);
+          border: 2px solid;
         }
 
         .function-color:hover {

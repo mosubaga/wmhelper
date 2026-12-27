@@ -1,5 +1,8 @@
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { useState, useEffect, useId, useRef, useCallback, useMemo } from 'react';
 import Head from 'next/head';
+import Announcer from '../components/Announcer';
+import Field from '../components/Field';
+import { TabList, TabPanel } from '../components/Tabs';
 import {
   parseCSVHeaders,
   parseCSVWithColumns,
@@ -14,6 +17,15 @@ import {
 
 const CHART_COLORS = ['#E8899A', '#8B6BB1', '#7A4B3A', '#5a9f68', '#4a7fb5',
   '#d98c50', '#6bc4c4', '#d45f8e', '#8b9e40', '#5a6eb5'];
+const CHART_NAMES = {
+  histogram: 'Histogram',
+  box: 'Box Plot',
+  violin: 'Violin / Density',
+  dot: 'Dot Plot',
+  scatter: 'Scatter',
+  bar: 'Bar',
+  pie: 'Pie',
+};
 const MAX_DATASETS = 10;
 const MAX_ROWS = 500;
 
@@ -33,10 +45,12 @@ const fmtSci = (v) => {
 // ── Reusable helpers ───────────────────────────────────────────────────────
 
 function ColSelect({ label, columns, value, onChange, placeholder = 'Select column' }) {
+  const id = useId();
   return (
     <div className="mb-2">
-      {label && <label className="sakura-label">{label}</label>}
+      <label className="sakura-label" htmlFor={id}>{label}</label>
       <select
+        id={id}
         className="sakura-select"
         value={value}
         onChange={e => onChange(e.target.value)}
@@ -50,10 +64,12 @@ function ColSelect({ label, columns, value, onChange, placeholder = 'Select colu
 }
 
 function DatasetSelect({ datasets, activeIdx, onChange, label = 'Active Dataset' }) {
+  const id = useId();
   return (
     <div className="mb-2">
-      <label className="sakura-label">{label}</label>
+      <label className="sakura-label" htmlFor={id}>{label}</label>
       <select
+        id={id}
         className="sakura-select"
         value={activeIdx ?? ''}
         onChange={e => onChange(e.target.value === '' ? null : Number(e.target.value))}
@@ -73,14 +89,16 @@ function DatasetSelect({ datasets, activeIdx, onChange, label = 'Active Dataset'
 function StatRow({ label, value, mono = true }) {
   return (
     <tr>
-      <td style={{
+      <th scope="row" style={{
         padding: '0.38rem 0.9rem',
+        textAlign: 'left',
+        fontWeight: 400,
         color: 'var(--s-ink-soft)',
         fontSize: '0.86rem',
         fontFamily: 'var(--font-display)',
         borderBottom: '1px solid rgba(249,200,212,0.20)',
         whiteSpace: 'nowrap',
-      }}>{label}</td>
+      }}>{label}</th>
       <td style={{
         padding: '0.38rem 0.9rem',
         textAlign: 'right',
@@ -172,22 +190,24 @@ export default function StatsPage() {
   const [Plotly, setPlotly] = useState(null);
 
   useEffect(() => {
-    import('plotly.js-dist-min').then(m => setPlotly(m.default));
-    return () => {
-      const purge = (ref) => {
-        if (ref.current) import('plotly.js-dist-min').then(m => m.default.purge(ref.current));
-      };
-      purge(chartRef);
-      purge(regChartRef);
-    };
+    import('plotly.js-cartesian-dist-min').then(m => setPlotly(m.default));
   }, []);
 
   const activeDataset = activeDatasetIdx !== null ? datasets[activeDatasetIdx] ?? null : null;
+  const hasDataset = activeDataset !== null;
+
+  // The chart elements only exist while their tab is open, so clean up when it closes
+  useEffect(() => {
+    if (!Plotly) return;
+    const elements = [chartRef.current, regChartRef.current].filter(Boolean);
+    return () => elements.forEach(el => Plotly.purge(el));
+  }, [Plotly, activeTab, hasDataset]);
 
   // Reset column selectors when active dataset changes
-  useEffect(() => {
-    if (!activeDataset) return;
+  const [columnsFrom, setColumnsFrom] = useState(null);
+  if (activeDataset && activeDataset !== columnsFrom) {
     const cols = activeDataset.columnNames;
+    setColumnsFrom(activeDataset);
     setDescCol(cols[0] || '');
     setChartColX(cols[0] || '');
     setChartColY(cols[1] || cols[0] || '');
@@ -195,7 +215,7 @@ export default function StatsPage() {
     setInferCol2(cols[1] || cols[0] || '');
     setRegColX(cols[0] || '');
     setRegColY(cols[1] || cols[0] || '');
-  }, [activeDatasetIdx]);
+  }
 
   // ── CSV Handlers ──────────────────────────────────────────────────────────
 
@@ -376,7 +396,7 @@ export default function StatsPage() {
       Plotly.react(chartRef.current, traces,
         sakuraLayout(layoutExtra), { responsive: true, displaylogo: false });
     }
-  }, [Plotly, chartType, chartColX, chartColY, activeDatasetIdx, datasets]);
+  }, [Plotly, activeTab, chartType, chartColX, chartColY, activeDatasetIdx, activeDataset]);
 
   // ── Regression chart ──────────────────────────────────────────────────────
 
@@ -406,7 +426,7 @@ export default function StatsPage() {
       yaxis: { title: regColY },
       legend: { x: 0.02, y: 0.98, bgcolor: 'rgba(255,255,255,0.7)', bordercolor: 'rgba(249,200,212,0.4)', borderwidth: 1 },
     }), { responsive: true, displaylogo: false });
-  }, [Plotly, regColX, regColY, activeDatasetIdx, regResult]);
+  }, [Plotly, activeTab, regColX, regColY, activeDataset, regResult]);
 
   // ── Derived state (memoized to avoid recomputing on every render) ──────────
 
@@ -451,6 +471,36 @@ export default function StatsPage() {
     { id: 'combo', label: 'Combo / Perm' },
   ];
 
+  // ── Screen reader summaries ───────────────────────────────────────────────
+
+  let announcement = '';
+  if (activeTab === 'data') {
+    const latest = datasets.at(-1);
+    announcement = importError ? `Error: ${importError}` : [
+      latest && `${datasets.length} loaded. Latest: ${latest.name}, ${latest.rowCount} rows.`,
+      ...importWarnings,
+    ].filter(Boolean).join(' ');
+  } else if (activeTab === 'summary' && descStats) {
+    announcement = `${descCol}: mean ${fmt(descStats.mean)}, median ${fmt(descStats.median)}.`;
+  } else if (activeTab === 'inference' && inferResult) {
+    announcement = inferTab === 'ci'
+      ? `Interval from ${fmt(inferResult.lower)} to ${fmt(inferResult.upper)}.`
+      : `t ${fmt(inferResult.t)}, two-tailed p-value ${fmtP(inferResult.pTwoTail)}.`;
+  } else if (activeTab === 'regression') {
+    if (regColX && regColX === regColY) announcement = 'X and Y must be different columns.';
+    else if (regResult) announcement = `Slope ${fmt(regResult.slope)}, R squared ${fmt(regResult.r2)}.`;
+  } else if (activeTab === 'combo' && cnInput !== '' && crInput !== '') {
+    announcement = comboOk
+      ? `${comboResult.toLocaleString()} combinations, ${permResult.toLocaleString()} permutations.`
+      : 'Error: n and r must be non-negative integers, and r cannot be greater than n.';
+  }
+
+  const chartValues = activeDataset?.columns[chartColX] ?? [];
+  const chartCaption = chartValues.length > 0
+    ? `${CHART_NAMES[chartType]} of ${chartColX}${chartType === 'scatter' ? ` against ${chartColY}` : ''}: `
+      + `${chartValues.length} values from ${fmtSci(Math.min(...chartValues))} to ${fmtSci(Math.max(...chartValues))}.`
+    : 'No chart is shown.';
+
   // ── Render ────────────────────────────────────────────────────────────────
 
   return (
@@ -465,31 +515,33 @@ export default function StatsPage() {
         <p>Import CSV data and perform descriptive statistics, visualizations, hypothesis tests, and regression analysis.</p>
       </div>
 
-      <div className="tabs stats-tabs">
-        {TABS.map(t => (
-          <button
-            key={t.id}
-            className={`tab ${activeTab === t.id ? 'active' : ''}`}
-            onClick={() => setActiveTab(t.id)}
-          >
-            {t.label}
-            {t.id !== 'data' && t.id !== 'combo' && activeDataset && (
-              <span style={{ marginLeft: '0.35em', fontSize: '0.7em', opacity: 0.7 }}>
-                {activeDataset.name}
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
+      <TabList
+        id="stats"
+        label="Statistics tools"
+        selected={activeTab}
+        onSelect={setActiveTab}
+        tabs={TABS.map(t => ({
+          ...t,
+          label: (
+            <>
+              {t.label}
+              {t.id !== 'data' && t.id !== 'combo' && activeDataset && (
+                <span style={{ marginLeft: '0.35em', fontSize: '0.8em' }}>{activeDataset.name}</span>
+              )}
+            </>
+          ),
+        }))}
+      />
+      <Announcer key={activeTab} message={announcement} />
 
       {/* ════════════════════════════════════════════════
           DATA TAB
           ════════════════════════════════════════════════ */}
       {activeTab === 'data' && (
-        <div>
+        <TabPanel id="stats" tab="data">
           {/* Import section */}
           <div className="sakura-card mb-3">
-            <h3 className="sakura-heading sakura-heading-sm mb-2">Import CSV Dataset</h3>
+            <h2 className="sakura-heading sakura-heading-sm mb-2">Import CSV Dataset</h2>
             <div className="sakura-info mb-2" style={{ marginTop: 0 }}>
               Only CSV files are accepted. Up to {MAX_ROWS} rows and {MAX_DATASETS} datasets. All imported columns must be numeric.
             </div>
@@ -497,8 +549,9 @@ export default function StatsPage() {
             <div className="grid-2" style={{ gap: '1rem', alignItems: 'start' }}>
               {/* Left: file picker + name */}
               <div>
-                <label className="sakura-label">CSV File</label>
+                <label className="sakura-label" htmlFor="csv-file">CSV File</label>
                 <input
+                  id="csv-file"
                   ref={fileInputRef}
                   type="file"
                   accept=".csv"
@@ -511,21 +564,23 @@ export default function StatsPage() {
 
                 {csvParsed && (
                   <>
-                    <label className="sakura-label">Dataset Name</label>
+                    <label className="sakura-label" htmlFor="dataset-name">Dataset Name</label>
                     <input
+                      id="dataset-name"
                       className="sakura-input mb-2"
                       value={datasetName}
                       onChange={e => setDatasetName(e.target.value)}
                       placeholder="e.g. exam_scores"
                     />
 
-                    <label className="sakura-label">
+                    <label className="sakura-label" htmlFor="max-columns">
                       Max columns to import
                       <span style={{ fontSize: '0.78rem', fontFamily: 'var(--font-body)', textTransform: 'none', marginLeft: '0.4rem', opacity: 0.7 }}>
                         (detected {csvParsed.headers.length} total · {csvParsed.totalRows} rows)
                       </span>
                     </label>
                     <input
+                      id="max-columns"
                       className="sakura-input mb-2"
                       type="number"
                       min={1}
@@ -540,13 +595,13 @@ export default function StatsPage() {
 
               {/* Right: column selector */}
               {csvParsed && (
-                <div>
-                  <label className="sakura-label">
+                <fieldset className="sakura-fieldset">
+                  <legend className="sakura-label">
                     Select columns to import&nbsp;
                     <span style={{ fontSize: '0.78rem', fontFamily: 'var(--font-body)', textTransform: 'none', opacity: 0.7 }}>
                       ({selectedCols.length} / {maxColsInput || csvParsed.headers.length} selected)
                     </span>
-                  </label>
+                  </legend>
                   <div style={{
                     maxHeight: '180px', overflowY: 'auto',
                     border: '1px solid rgba(232,137,154,0.30)',
@@ -570,7 +625,7 @@ export default function StatsPage() {
                       </label>
                     ))}
                   </div>
-                </div>
+                </fieldset>
               )}
             </div>
 
@@ -596,60 +651,49 @@ export default function StatsPage() {
           {/* Dataset list */}
           {datasets.length > 0 && (
             <div className="sakura-card">
-              <h3 className="sakura-heading sakura-heading-sm mb-2">
+              <h2 className="sakura-heading sakura-heading-sm mb-2">
                 Loaded Datasets ({datasets.length} / {MAX_DATASETS})
-              </h3>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+              </h2>
+              <ul className="dataset-list">
                 {datasets.map((ds, i) => (
-                  <div key={i} style={{
-                    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                    gap: '0.75rem', padding: '0.6rem 0.9rem',
-                    borderRadius: 'var(--r-md)',
-                    background: activeDatasetIdx === i ? 'rgba(249,200,212,0.30)' : 'rgba(255,255,255,0.5)',
-                    border: activeDatasetIdx === i
-                      ? '1.5px solid rgba(232,137,154,0.50)'
-                      : '1px solid rgba(249,200,212,0.25)',
-                    cursor: 'pointer',
-                    transition: 'background 0.2s',
-                  }}
-                    onClick={() => setActiveDatasetIdx(i)}
-                  >
-                    <div>
-                      <span style={{ fontFamily: 'var(--font-display)', fontWeight: 600, color: 'var(--s-ink)' }}>
-                        {ds.name}
-                      </span>
-                      <span style={{ marginLeft: '0.75rem', fontSize: '0.82rem', color: 'var(--s-ink-soft)' }}>
-                        {ds.rowCount} rows · {ds.columnNames.join(', ')}
-                      </span>
-                    </div>
-                    <div style={{ display: 'flex', gap: '0.5rem', flexShrink: 0 }}>
-                      {activeDatasetIdx === i && (
-                        <span className="sakura-badge sakura-badge-petal">active</span>
-                      )}
-                      <button
-                        className="sakura-btn sakura-btn-ghost"
-                        style={{ padding: '0.25em 0.7em', fontSize: '0.8rem' }}
-                        onClick={e => { e.stopPropagation(); deleteDataset(i); }}
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  </div>
+                  <li key={i} className={`dataset-item ${activeDatasetIdx === i ? 'active' : ''}`}>
+                    <button
+                      type="button"
+                      className="dataset-select"
+                      aria-pressed={activeDatasetIdx === i}
+                      onClick={() => setActiveDatasetIdx(i)}
+                    >
+                      <span className="dataset-name">{ds.name}</span>
+                      <span>{ds.rowCount} rows · {ds.columnNames.join(', ')}</span>
+                    </button>
+                    {activeDatasetIdx === i && (
+                      <span className="sakura-badge sakura-badge-petal" aria-hidden="true">active</span>
+                    )}
+                    <button
+                      type="button"
+                      className="sakura-btn sakura-btn-ghost"
+                      style={{ padding: '0.25em 0.7em', fontSize: '0.8rem' }}
+                      aria-label={`Delete ${ds.name}`}
+                      onClick={() => deleteDataset(i)}
+                    >
+                      Delete
+                    </button>
+                  </li>
                 ))}
-              </div>
+              </ul>
               <p style={{ marginTop: '0.75rem', fontSize: '0.82rem', color: 'var(--s-ink-soft)' }}>
                 Click a dataset to make it active for analysis in other tabs.
               </p>
             </div>
           )}
-        </div>
+        </TabPanel>
       )}
 
       {/* ════════════════════════════════════════════════
           DESCRIPTIVE STATISTICS TAB
           ════════════════════════════════════════════════ */}
       {activeTab === 'summary' && (
-        <div>
+        <TabPanel id="stats" tab="summary" focusable={!hasDataset}>
           {!activeDataset ? <NoData /> : (
             <>
               <div className="sakura-card mb-3">
@@ -661,8 +705,8 @@ export default function StatsPage() {
                 <div className="grid-2" style={{ gap: '1.25rem', alignItems: 'start' }}>
                   {/* Central tendency & spread */}
                   <div className="sakura-card" style={{ padding: '1.25rem 1.5rem' }}>
-                    <h4 className="sakura-heading sakura-heading-sm mb-2">Summary — {descCol}</h4>
-                    <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                    <h2 className="sakura-heading sakura-heading-sm mb-2">Summary — {descCol}</h2>
+                    <table aria-label="Summary statistics" style={{ width: '100%', borderCollapse: 'collapse' }}>
                       <tbody>
                         <StatRow label="n (count)" value={descStats.n} />
                         <StatRow label="Mean" value={fmt(descStats.mean)} />
@@ -680,8 +724,8 @@ export default function StatsPage() {
 
                   {/* Five-number summary */}
                   <div className="sakura-card" style={{ padding: '1.25rem 1.5rem' }}>
-                    <h4 className="sakura-heading sakura-heading-sm mb-2">Five-Number Summary</h4>
-                    <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                    <h2 className="sakura-heading sakura-heading-sm mb-2">Five-Number Summary</h2>
+                    <table aria-label="Five-number summary" style={{ width: '100%', borderCollapse: 'collapse' }}>
                       <tbody>
                         <StatRow label="Minimum" value={fmt(descStats.min)} />
                         <StatRow label="Q1 (25th pct.)" value={fmt(descStats.q1)} />
@@ -694,7 +738,7 @@ export default function StatsPage() {
 
                     {/* Inline box strip */}
                     <div style={{ marginTop: '1.25rem' }}>
-                      <label className="sakura-label" style={{ marginBottom: '0.5rem' }}>Box-strip preview</label>
+                      <div className="sakura-label" aria-hidden="true" style={{ marginBottom: '0.5rem' }}>Box-strip preview</div>
                       <BoxStrip stats={descStats} />
                     </div>
                   </div>
@@ -702,8 +746,8 @@ export default function StatsPage() {
                   {/* Multi-column summary */}
                   {activeDataset.columnNames.length > 1 && (
                     <div className="sakura-card" style={{ gridColumn: '1 / -1', padding: '1.25rem 1.5rem' }}>
-                      <h4 className="sakura-heading sakura-heading-sm mb-2">All Columns Summary</h4>
-                      <div style={{ overflowX: 'auto' }}>
+                      <h2 className="sakura-heading sakura-heading-sm mb-2">All Columns Summary</h2>
+                      <div style={{ overflowX: 'auto' }} role="region" aria-label="All columns summary" tabIndex={0}>
                         <AllColsTable dataset={activeDataset} />
                       </div>
                     </div>
@@ -712,36 +756,30 @@ export default function StatsPage() {
               )}
             </>
           )}
-        </div>
+        </TabPanel>
       )}
 
       {/* ════════════════════════════════════════════════
           CHARTS TAB
           ════════════════════════════════════════════════ */}
       {activeTab === 'charts' && (
-        <div>
+        <TabPanel id="stats" tab="charts" focusable={!hasDataset}>
           {!activeDataset ? <NoData /> : (
             <>
               <div className="sakura-card mb-3">
                 <DatasetSelect datasets={datasets} activeIdx={activeDatasetIdx} onChange={setActiveDatasetIdx} />
                 <div className="mb-2">
-                  <label className="sakura-label">Chart Type</label>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
-                    {[
-                      { id: 'histogram', label: 'Histogram' },
-                      { id: 'box', label: 'Box Plot' },
-                      { id: 'violin', label: 'Violin / Density' },
-                      { id: 'dot', label: 'Dot Plot' },
-                      { id: 'scatter', label: 'Scatter' },
-                      { id: 'bar', label: 'Bar' },
-                      { id: 'pie', label: 'Pie' },
-                    ].map(ct => (
+                  <div id="chart-type" className="sakura-label">Chart Type</div>
+                  <div role="group" aria-labelledby="chart-type" style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+                    {Object.entries(CHART_NAMES).map(([type, name]) => (
                       <button
-                        key={ct.id}
-                        className={`sakura-chip ${chartType === ct.id ? 'active' : ''}`}
-                        onClick={() => setChartType(ct.id)}
+                        key={type}
+                        type="button"
+                        className="sakura-chip"
+                        aria-pressed={chartType === type}
+                        onClick={() => setChartType(type)}
                       >
-                        {ct.label}
+                        {name}
                       </button>
                     ))}
                   </div>
@@ -765,115 +803,109 @@ export default function StatsPage() {
                 </div>
               </div>
 
-              <div className="sakura-card">
+              <figure className="sakura-card">
                 <div
                   ref={chartRef}
                   className="plot-container"
                   style={{ minHeight: '420px', width: '100%' }}
                 />
-              </div>
+                <figcaption className="visually-hidden">{chartCaption}</figcaption>
+              </figure>
             </>
           )}
-        </div>
+        </TabPanel>
       )}
 
       {/* ════════════════════════════════════════════════
           INFERENCE TAB
           ════════════════════════════════════════════════ */}
       {activeTab === 'inference' && (
-        <div>
+        <TabPanel id="stats" tab="inference" focusable={!hasDataset}>
           {!activeDataset ? <NoData /> : (
             <>
-              <div className="tabs" style={{ flexWrap: 'wrap', marginBottom: '1rem' }}>
-                {[
+              <TabList
+                id="infer"
+                label="Inference method"
+                selected={inferTab}
+                onSelect={setInferTab}
+                tabs={[
                   { id: 'ci', label: 'Confidence Interval' },
                   { id: 'one-t', label: 'One-Sample t-Test' },
                   { id: 'two-t', label: 'Two-Sample t-Test' },
-                ].map(t => (
-                  <button
-                    key={t.id}
-                    className={`tab ${inferTab === t.id ? 'active' : ''}`}
-                    onClick={() => setInferTab(t.id)}
-                    style={{ fontSize: '0.85rem' }}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-              </div>
+                ]}
+              />
 
-              <div className="grid-2" style={{ gap: '1.25rem', alignItems: 'start' }}>
-                {/* Controls */}
-                <div className="sakura-card">
-                  <DatasetSelect datasets={datasets} activeIdx={activeDatasetIdx} onChange={setActiveDatasetIdx} />
-                  <ColSelect label="Column (Sample 1)" columns={activeDataset.columnNames} value={inferCol1} onChange={setInferCol1} />
+              <TabPanel id="infer" tab={inferTab}>
+                <div className="grid-2" style={{ gap: '1.25rem', alignItems: 'start' }}>
+                  {/* Controls */}
+                  <div className="sakura-card">
+                    <DatasetSelect datasets={datasets} activeIdx={activeDatasetIdx} onChange={setActiveDatasetIdx} />
+                    <ColSelect label="Column (Sample 1)" columns={activeDataset.columnNames} value={inferCol1} onChange={setInferCol1} />
 
-                  {inferTab === 'ci' && (
-                    <div className="mb-2">
-                      <label className="sakura-label">Confidence Level (e.g. 0.95)</label>
-                      <input
-                        className="sakura-input"
+                    {inferTab === 'ci' && (
+                      <Field
+                        label="Confidence Level (e.g. 0.95)"
+                        className="mb-2"
                         type="number" min={0.5} max={0.999} step={0.01}
                         value={confidenceLevel}
                         onChange={e => setConfidenceLevel(e.target.value)}
                       />
-                    </div>
-                  )}
+                    )}
 
-                  {inferTab === 'one-t' && (
-                    <div className="mb-2">
-                      <label className="sakura-label">Null Hypothesis Mean (μ₀)</label>
-                      <input
-                        className="sakura-input"
+                    {inferTab === 'one-t' && (
+                      <Field
+                        label="Null Hypothesis Mean (μ₀)"
+                        className="mb-2"
                         type="number" step="any"
                         value={mu0Input}
                         onChange={e => setMu0Input(e.target.value)}
                       />
-                    </div>
-                  )}
+                    )}
 
-                  {inferTab === 'two-t' && (
-                    <>
-                      <DatasetSelect
-                        datasets={datasets}
-                        activeIdx={inferDs2Idx ?? activeDatasetIdx}
-                        onChange={v => setInferDs2Idx(v)}
-                        label="Dataset (Sample 2)"
-                      />
-                      <ColSelect
-                        label="Column (Sample 2)"
-                        columns={(inferDs2Idx !== null ? datasets[inferDs2Idx] : activeDataset)?.columnNames || []}
-                        value={inferCol2}
-                        onChange={setInferCol2}
-                      />
-                    </>
-                  )}
-                </div>
+                    {inferTab === 'two-t' && (
+                      <>
+                        <DatasetSelect
+                          datasets={datasets}
+                          activeIdx={inferDs2Idx ?? activeDatasetIdx}
+                          onChange={v => setInferDs2Idx(v)}
+                          label="Dataset (Sample 2)"
+                        />
+                        <ColSelect
+                          label="Column (Sample 2)"
+                          columns={(inferDs2Idx !== null ? datasets[inferDs2Idx] : activeDataset)?.columnNames || []}
+                          value={inferCol2}
+                          onChange={setInferCol2}
+                        />
+                      </>
+                    )}
+                  </div>
 
-                {/* Results */}
-                <div className="sakura-card" style={{ padding: '1.25rem 1.5rem' }}>
-                  {!inferResult ? (
-                    <div style={{ color: 'var(--s-ink-soft)', fontSize: '0.9rem' }}>
-                      Select a column and configure the test to see results.
-                    </div>
-                  ) : (
-                    <>
-                      {inferTab === 'ci' && <CIResults r={inferResult} />}
-                      {inferTab === 'one-t' && <OneTResults r={inferResult} />}
-                      {inferTab === 'two-t' && <TwoTResults r={inferResult} />}
-                    </>
-                  )}
+                  {/* Results */}
+                  <div className="sakura-card" style={{ padding: '1.25rem 1.5rem' }}>
+                    {!inferResult ? (
+                      <div style={{ color: 'var(--s-ink-soft)', fontSize: '0.9rem' }}>
+                        Select a column and configure the test to see results.
+                      </div>
+                    ) : (
+                      <>
+                        {inferTab === 'ci' && <CIResults r={inferResult} />}
+                        {inferTab === 'one-t' && <OneTResults r={inferResult} />}
+                        {inferTab === 'two-t' && <TwoTResults r={inferResult} />}
+                      </>
+                    )}
+                  </div>
                 </div>
-              </div>
+              </TabPanel>
             </>
           )}
-        </div>
+        </TabPanel>
       )}
 
       {/* ════════════════════════════════════════════════
           REGRESSION TAB
           ════════════════════════════════════════════════ */}
       {activeTab === 'regression' && (
-        <div>
+        <TabPanel id="stats" tab="regression" focusable={!hasDataset}>
           {!activeDataset ? <NoData /> : (
             <>
               <div className="grid-2" style={{ gap: '1.25rem', alignItems: 'start' }}>
@@ -890,110 +922,110 @@ export default function StatsPage() {
 
                   {regResult && (
                     <div className="sakura-card" style={{ padding: '1.25rem 1.5rem' }}>
-                      <h4 className="sakura-heading sakura-heading-sm mb-2">Regression Results</h4>
+                      <h2 className="sakura-heading sakura-heading-sm mb-2">Regression Results</h2>
                       <RegResults r={regResult} xLabel={regColX} yLabel={regColY} />
                     </div>
                   )}
                 </div>
 
                 {/* Scatter + fit */}
-                <div className="sakura-card">
+                <figure className="sakura-card">
                   <div
                     ref={regChartRef}
                     className="plot-container"
                     style={{ minHeight: '380px', width: '100%' }}
                   />
+                  <figcaption className="visually-hidden">
+                    {regResult && `Scatter plot of ${regColY} against ${regColX} with ${regResult.n} points and a fitted line. Slope ${fmt(regResult.slope)}, R squared ${fmt(regResult.r2)}.`}
+                  </figcaption>
                   {!regResult && (
                     <p style={{ textAlign: 'center', color: 'var(--s-ink-soft)', fontSize: '0.88rem', marginTop: '0.5rem' }}>
                       Select X and Y columns to display the scatter plot with regression line.
                     </p>
                   )}
-                </div>
+                </figure>
               </div>
             </>
           )}
-        </div>
+        </TabPanel>
       )}
 
       {/* ════════════════════════════════════════════════
           COMBINATION / PERMUTATION TAB
           ════════════════════════════════════════════════ */}
       {activeTab === 'combo' && (
-        <div className="grid-2" style={{ gap: '1.25rem', maxWidth: '700px' }}>
-          <div className="sakura-card">
-            <h3 className="sakura-heading sakura-heading-sm mb-2">Combination &amp; Permutation</h3>
-            <div className="mb-2">
-              <label className="sakura-label">n (total items)</label>
-              <input
-                className="sakura-input"
+        <TabPanel id="stats" tab="combo">
+          <div className="grid-2" style={{ gap: '1.25rem', maxWidth: '700px' }}>
+            <div className="sakura-card">
+              <h2 className="sakura-heading sakura-heading-sm mb-2">Combination &amp; Permutation</h2>
+              <Field
+                label="n (total items)"
+                className="mb-2"
                 type="number" min={0} step={1}
                 value={cnInput}
                 onChange={e => setCnInput(e.target.value)}
                 placeholder="e.g. 10"
               />
-            </div>
-            <div className="mb-3">
-              <label className="sakura-label">r (items chosen)</label>
-              <input
-                className="sakura-input"
+              <Field
+                label="r (items chosen)"
                 type="number" min={0} step={1}
                 value={crInput}
                 onChange={e => setCrInput(e.target.value)}
                 placeholder="e.g. 3"
               />
+              {cnInput !== '' && crInput !== '' && !comboOk && (
+                <div className="sakura-error">
+                  {cn < 0 || cr < 0 ? 'n and r must be non-negative integers.' : 'r cannot be greater than n.'}
+                </div>
+              )}
             </div>
-            {cnInput !== '' && crInput !== '' && !comboOk && (
-              <div className="sakura-error">
-                {cn < 0 || cr < 0 ? 'n and r must be non-negative integers.' : 'r cannot be greater than n.'}
+
+            <div className="sakura-card" style={{ padding: '1.5rem' }}>
+              <h2 className="sakura-heading sakura-heading-sm mb-3">Results</h2>
+
+              <div style={{ marginBottom: '1.25rem' }}>
+                <div className="sakura-label">C(n, r) — Combinations</div>
+                <div style={{
+                  fontFamily: "'SF Mono','Fira Code',monospace", fontSize: '1.6rem',
+                  color: 'var(--s-ink)', marginTop: '0.25rem',
+                }}>
+                  {comboResult != null ? (
+                    isFinite(comboResult) ? comboResult.toLocaleString() : '∞ (overflow)'
+                  ) : '—'}
+                </div>
+                <div style={{ fontSize: '0.8rem', color: 'var(--s-ink-soft)', marginTop: '0.25rem' }}>
+                  C(n,r) = n! / (r!(n−r)!)
+                </div>
               </div>
-            )}
+
+              <hr className="sakura-divider" />
+
+              <div>
+                <div className="sakura-label">P(n, r) — Permutations</div>
+                <div style={{
+                  fontFamily: "'SF Mono','Fira Code',monospace", fontSize: '1.6rem',
+                  color: 'var(--s-ink)', marginTop: '0.25rem',
+                }}>
+                  {permResult != null ? (
+                    isFinite(permResult) ? permResult.toLocaleString() : '∞ (overflow)'
+                  ) : '—'}
+                </div>
+                <div style={{ fontSize: '0.8rem', color: 'var(--s-ink-soft)', marginTop: '0.25rem' }}>
+                  P(n,r) = n! / (n−r)!
+                </div>
+              </div>
+
+              {comboOk && comboResult != null && permResult != null && (
+                <div className="sakura-info" style={{ marginTop: '1rem' }}>
+                  For n={cn} and r={cr}: there are&nbsp;
+                  <strong>{isFinite(comboResult) ? comboResult.toLocaleString() : '∞'}</strong>&nbsp;combinations
+                  and&nbsp;
+                  <strong>{isFinite(permResult) ? permResult.toLocaleString() : '∞'}</strong>&nbsp;permutations.
+                </div>
+              )}
+            </div>
           </div>
-
-          <div className="sakura-card" style={{ padding: '1.5rem' }}>
-            <h4 className="sakura-heading sakura-heading-sm mb-3">Results</h4>
-
-            <div style={{ marginBottom: '1.25rem' }}>
-              <div className="sakura-label">C(n, r) — Combinations</div>
-              <div style={{
-                fontFamily: "'SF Mono','Fira Code',monospace", fontSize: '1.6rem',
-                color: 'var(--s-ink)', marginTop: '0.25rem',
-              }}>
-                {comboResult != null ? (
-                  isFinite(comboResult) ? comboResult.toLocaleString() : '∞ (overflow)'
-                ) : '—'}
-              </div>
-              <div style={{ fontSize: '0.8rem', color: 'var(--s-ink-soft)', marginTop: '0.25rem' }}>
-                C(n,r) = n! / (r!(n−r)!)
-              </div>
-            </div>
-
-            <hr className="sakura-divider" />
-
-            <div>
-              <div className="sakura-label">P(n, r) — Permutations</div>
-              <div style={{
-                fontFamily: "'SF Mono','Fira Code',monospace", fontSize: '1.6rem',
-                color: 'var(--s-ink)', marginTop: '0.25rem',
-              }}>
-                {permResult != null ? (
-                  isFinite(permResult) ? permResult.toLocaleString() : '∞ (overflow)'
-                ) : '—'}
-              </div>
-              <div style={{ fontSize: '0.8rem', color: 'var(--s-ink-soft)', marginTop: '0.25rem' }}>
-                P(n,r) = n! / (n−r)!
-              </div>
-            </div>
-
-            {comboOk && comboResult != null && permResult != null && (
-              <div className="sakura-info" style={{ marginTop: '1rem' }}>
-                For n={cn} and r={cr}: there are&nbsp;
-                <strong>{isFinite(comboResult) ? comboResult.toLocaleString() : '∞'}</strong>&nbsp;combinations
-                and&nbsp;
-                <strong>{isFinite(permResult) ? permResult.toLocaleString() : '∞'}</strong>&nbsp;permutations.
-              </div>
-            )}
-          </div>
-        </div>
+        </TabPanel>
       )}
     </>
   );
@@ -1007,7 +1039,7 @@ function BoxStrip({ stats }) {
   const pct = v => ((v - min) / range * 100).toFixed(2) + '%';
 
   return (
-    <div style={{ position: 'relative', height: '40px', background: 'rgba(255,255,255,0.6)',
+    <div aria-hidden="true" style={{ position: 'relative', height: '40px', background: 'rgba(255,255,255,0.6)',
       border: '1px solid rgba(232,137,154,0.25)', borderRadius: 'var(--r-sm)', overflow: 'hidden' }}>
       {/* IQR box */}
       <div style={{
@@ -1055,12 +1087,12 @@ function AllColsTable({ dataset }) {
     [dataset]
   );
   return (
-    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.84rem' }}>
+    <table aria-label="All columns summary" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.84rem' }}>
       <thead>
         <tr style={{ background: 'rgba(249,200,212,0.20)' }}>
-          <th style={{ padding: '0.4rem 0.75rem', textAlign: 'left', fontFamily: 'var(--font-display)', fontWeight: 600, color: 'var(--s-ink-soft)', whiteSpace: 'nowrap' }}>Column</th>
+          <th scope="col" style={{ padding: '0.4rem 0.75rem', textAlign: 'left', fontFamily: 'var(--font-display)', fontWeight: 600, color: 'var(--s-ink-soft)', whiteSpace: 'nowrap' }}>Column</th>
           {['n', 'Mean', 'Std Dev', 'Min', 'Q1', 'Median', 'Q3', 'Max'].map(h => (
-            <th key={h} style={{ padding: '0.4rem 0.75rem', textAlign: 'right', fontFamily: 'var(--font-display)', fontWeight: 600, color: 'var(--s-ink-soft)' }}>{h}</th>
+            <th key={h} scope="col" style={{ padding: '0.4rem 0.75rem', textAlign: 'right', fontFamily: 'var(--font-display)', fontWeight: 600, color: 'var(--s-ink-soft)' }}>{h}</th>
           ))}
         </tr>
       </thead>
@@ -1070,7 +1102,7 @@ function AllColsTable({ dataset }) {
           if (!s) return null;
           return (
             <tr key={col} style={{ background: i % 2 === 0 ? undefined : 'rgba(249,200,212,0.08)' }}>
-              <td style={{ padding: '0.38rem 0.75rem', fontFamily: "'SF Mono','Fira Code',monospace", color: 'var(--s-bark)', whiteSpace: 'nowrap' }}>{col}</td>
+              <th scope="row" style={{ padding: '0.38rem 0.75rem', textAlign: 'left', fontWeight: 400, position: 'sticky', left: 0, background: '#fff', fontFamily: "'SF Mono','Fira Code',monospace", color: 'var(--s-bark)', whiteSpace: 'nowrap' }}>{col}</th>
               {[s.n, fmt(s.mean), fmt(s.stdDev), fmt(s.min), fmt(s.q1), fmt(s.median), fmt(s.q3), fmt(s.max)].map((v, j) => (
                 <td key={j} style={{ padding: '0.38rem 0.75rem', textAlign: 'right', fontFamily: "'SF Mono','Fira Code',monospace", color: 'var(--s-ink)' }}>{v}</td>
               ))}
@@ -1099,7 +1131,7 @@ function CIResults({ r }) {
           ({fmt(r.lower)}, {fmt(r.upper)})
         </div>
       </div>
-      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+      <table aria-label="Confidence interval details" style={{ width: '100%', borderCollapse: 'collapse' }}>
         <tbody>
           <StatRow label="Sample mean (x̄)" value={fmt(r.mean)} />
           <StatRow label="Std deviation" value={fmt(r.stdDev)} />
@@ -1125,7 +1157,7 @@ function OneTResults({ r }) {
           {sig ? 'Significant (α=0.05)' : 'Not significant (α=0.05)'}
         </span>
       </div>
-      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+      <table aria-label="One-sample t-test details" style={{ width: '100%', borderCollapse: 'collapse' }}>
         <tbody>
           <StatRow label="H₀: μ =" value={fmt(r.mu0, 2)} />
           <StatRow label="Sample mean (x̄)" value={fmt(r.mean)} />
@@ -1153,7 +1185,7 @@ function TwoTResults({ r }) {
           {sig ? 'Significant (α=0.05)' : 'Not significant (α=0.05)'}
         </span>
       </div>
-      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+      <table aria-label="Two-sample t-test details" style={{ width: '100%', borderCollapse: 'collapse' }}>
         <tbody>
           <StatRow label="H₀: μ₁ = μ₂" value="" mono={false} />
           <StatRow label="Mean 1 (x̄₁)" value={fmt(r.mean1)} />
@@ -1184,7 +1216,7 @@ function RegResults({ r, xLabel, yLabel }) {
       }}>
         ŷ = {fmt(r.intercept)} {slopeSign}{fmt(r.slope)} · x
       </div>
-      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+      <table aria-label="Regression details" style={{ width: '100%', borderCollapse: 'collapse' }}>
         <tbody>
           <StatRow label="Intercept (b₀)" value={fmt(r.intercept)} />
           <StatRow label="Slope (b₁)" value={fmt(r.slope)} />

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import Head from 'next/head';
+import Announcer from '../components/Announcer';
 import {
   computeDeterminant,
   computeInverse,
@@ -77,6 +78,13 @@ export default function MatrixCalculator() {
     setWarning(null);
   };
 
+  let announcement = '';
+  if (error) announcement = `Error: ${error}`;
+  else if (results) {
+    const { determinant } = results;
+    announcement = `Results ready. Determinant: ${determinant.error || determinant.result}. ${warning ?? ''}`;
+  }
+
   return (
     <>
       <Head>
@@ -92,12 +100,14 @@ export default function MatrixCalculator() {
       <div className="grid-2">
         <div className="sakura-card">
           <div className="mb-3">
-            <label className="sakura-label">Matrix Size</label>
-            <div className="flex gap-1 flex-wrap">
+            <div id="matrix-size" className="sakura-label">Matrix Size</div>
+            <div className="flex gap-1 flex-wrap" role="group" aria-labelledby="matrix-size">
               {SIZES.map(n => (
                 <button
                   key={n}
-                  className={`sakura-chip ${size === n ? 'active' : ''}`}
+                  type="button"
+                  className="sakura-chip"
+                  aria-pressed={size === n}
                   onClick={() => handleSizeChange(n)}
                 >
                   {n}x{n}
@@ -107,9 +117,11 @@ export default function MatrixCalculator() {
           </div>
 
           <div className="mb-3">
-            <label className="sakura-label">Matrix Input</label>
+            <div id="matrix-input" className="sakura-label">Matrix Input</div>
             <div
               className="matrix-grid"
+              role="group"
+              aria-labelledby="matrix-input"
               style={{ gridTemplateColumns: `repeat(${size}, 70px)` }}
             >
               {matrix.map((row, i) =>
@@ -118,6 +130,7 @@ export default function MatrixCalculator() {
                     key={`${i}-${j}`}
                     type="text"
                     className="sakura-input matrix-cell"
+                    aria-label={`Row ${i + 1}, column ${j + 1}`}
                     value={cell}
                     onChange={(e) => handleCellChange(i, j, e.target.value)}
                     placeholder="0"
@@ -136,12 +149,13 @@ export default function MatrixCalculator() {
             </button>
           </div>
 
+          <Announcer message={announcement} />
           {error && <div className="sakura-error mt-2">{error}</div>}
           {warning && <div className="sakura-warning mt-2">{warning}</div>}
         </div>
 
         <div className="sakura-card">
-          <h3 className="sakura-heading sakura-heading-sm mb-2">Results</h3>
+          <h2 className="sakura-heading sakura-heading-sm mb-2">Results</h2>
 
           {!results ? (
             <p style={{ color: 'var(--s-ink-soft)' }}>
@@ -151,7 +165,7 @@ export default function MatrixCalculator() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
               {/* Determinant */}
               <div>
-                <label className="sakura-label">Determinant</label>
+                <h3 className="sakura-label">Determinant</h3>
                 <div className="matrix-result">
                   {results.determinant.error || results.determinant.result}
                 </div>
@@ -159,19 +173,19 @@ export default function MatrixCalculator() {
 
               {/* Inverse */}
               <div>
-                <label className="sakura-label">Inverse</label>
+                <h3 className="sakura-label">Inverse</h3>
                 {results.inverse.error ? (
                   <div className="sakura-error">{results.inverse.error}</div>
                 ) : (
                   <div className="matrix-result">
-                    <MatrixDisplay matrix={results.inverse.result} />
+                    <MatrixDisplay label="Inverse" matrix={results.inverse.result} />
                   </div>
                 )}
               </div>
 
               {/* Eigenvalues */}
               <div>
-                <label className="sakura-label">Eigenvalues</label>
+                <h3 className="sakura-label">Eigenvalues</h3>
                 {results.eigen.error ? (
                   <div className="sakura-error">{results.eigen.error}</div>
                 ) : (
@@ -186,16 +200,16 @@ export default function MatrixCalculator() {
               {/* Eigenvectors */}
               {results.eigen.eigenvectors && (
                 <div>
-                  <label className="sakura-label">Eigenvector Matrix</label>
+                  <h3 className="sakura-label">Eigenvector Matrix</h3>
                   <div className="matrix-result">
-                    <MatrixDisplay matrix={results.eigen.eigenvectors} />
+                    <MatrixDisplay label="Eigenvectors" matrix={results.eigen.eigenvectors} />
                   </div>
                 </div>
               )}
 
               {/* LU Decomposition */}
               <div>
-                <label className="sakura-label">LU Decomposition</label>
+                <h3 className="sakura-label">LU Decomposition</h3>
                 {results.lu.error ? (
                   <div className="sakura-error">{results.lu.error}</div>
                 ) : (
@@ -203,13 +217,13 @@ export default function MatrixCalculator() {
                     <div>
                       <div style={{ fontWeight: 500, marginBottom: '0.5rem' }}>L (Lower)</div>
                       <div className="matrix-result">
-                        <MatrixDisplay matrix={results.lu.L} />
+                        <MatrixDisplay label="L, lower" matrix={results.lu.L} />
                       </div>
                     </div>
                     <div>
                       <div style={{ fontWeight: 500, marginBottom: '0.5rem' }}>U (Upper)</div>
                       <div className="matrix-result">
-                        <MatrixDisplay matrix={results.lu.U} />
+                        <MatrixDisplay label="U, upper" matrix={results.lu.U} />
                       </div>
                     </div>
                   </div>
@@ -223,11 +237,11 @@ export default function MatrixCalculator() {
   );
 }
 
-function MatrixDisplay({ matrix }) {
+function MatrixDisplay({ label, matrix }) {
   if (!matrix) return null;
 
   return (
-    <table style={{ borderCollapse: 'collapse' }}>
+    <table aria-label={label} style={{ borderCollapse: 'collapse' }}>
       <tbody>
         {matrix.map((row, i) => (
           <tr key={i}>

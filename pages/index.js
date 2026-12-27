@@ -68,13 +68,13 @@ export default function Home() {
           fontWeight: 600,
           letterSpacing: '0.2em',
           textTransform: 'uppercase',
-          color: 'var(--s-petal-deep)',
+          color: 'var(--s-petal-btn-deep)',
           marginBottom: '0.75rem'
         }}>
           Numerical Mathematics
         </p>
         <h1>Math<span>Helper</span></h1>
-        <p>Interactive numerical math tools for students and professionals.<br/>Clean, fast, and works entirely in your browser.</p>
+        <p>Interactive numerical math tools for students and professionals.<br/>Clean, fast, and runs in your browser. Only Newton uses an online service.</p>
       </div>
 
       <div style={{
@@ -91,7 +91,7 @@ export default function Home() {
                 gap: '1rem',
                 marginBottom: '1rem'
               }}>
-                <div style={{
+                <div aria-hidden="true" style={{
                   width: '48px',
                   height: '48px',
                   borderRadius: '50%',
@@ -102,12 +102,11 @@ export default function Home() {
                   fontFamily: "'SF Mono', monospace",
                   fontSize: '1.2rem',
                   fontWeight: 700,
-                  color: 'white',
-                  textShadow: '0 1px 2px rgba(0,0,0,0.2)'
+                  color: 'var(--s-ink)'
                 }}>
                   {feature.icon}
                 </div>
-                <h3 className="sakura-heading sakura-heading-sm">{feature.title}</h3>
+                <h2 className="sakura-heading sakura-heading-sm">{feature.title}</h2>
               </div>
               <p style={{
                 fontSize: '0.88rem',

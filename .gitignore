@@ -2,6 +2,8 @@
 
 # dependencies
 .idea
+.agents
+.claude
 addnewton.md
 newton.md
 /node_modules

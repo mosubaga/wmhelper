@@ -1,20 +1,14 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useMemo, useCallback } from 'react';
 import Head from 'next/head';
 import katex from 'katex';
+import Announcer from '../components/Announcer';
 
 export default function LaTeXPreview() {
   const [input, setInput] = useState('');
-  const [renderedBlocks, setRenderedBlocks] = useState([]);
 
   // Parse and render LaTeX
-  useEffect(() => {
-    if (!input.trim()) {
-      setRenderedBlocks([]);
-      return;
-    }
-
-    const blocks = extractMathBlocks(input);
-    const rendered = blocks.map((block, idx) => {
+  const renderedBlocks = useMemo(() => (
+    extractMathBlocks(input).map((block) => {
       try {
         const html = katex.renderToString(block.content, {
           displayMode: block.display,
@@ -25,10 +19,8 @@ export default function LaTeXPreview() {
       } catch (err) {
         return { type: 'error', error: err.message, original: block.original };
       }
-    });
-
-    setRenderedBlocks(rendered);
-  }, [input]);
+    })
+  ), [input]);
 
   // Handle file upload
   const handleFileUpload = useCallback((e) => {
@@ -44,6 +36,11 @@ export default function LaTeXPreview() {
     };
     reader.readAsText(file);
   }, []);
+
+  const errorCount = renderedBlocks.filter((block) => block.type === 'error').length;
+  const summary = renderedBlocks.length === 0 ? '' : (
+    `Preview updated. Math blocks: ${renderedBlocks.length}. Errors: ${errorCount}.`
+  );
 
   return (
     <>
@@ -64,8 +61,10 @@ export default function LaTeXPreview() {
       <div className="grid-2">
         <div className="sakura-card">
           <div className="mb-3">
-            <label className="sakura-label">LaTeX Input</label>
+            <label className="sakura-label" htmlFor="latex-input">LaTeX Input</label>
             <textarea
+              id="latex-input"
+              spellCheck={false}
               className="sakura-textarea"
               value={input}
               onChange={(e) => setInput(e.target.value)}
@@ -89,13 +88,13 @@ d &= e + f
           </div>
 
           <div className="flex gap-1 items-center">
-            <label className="sakura-btn sakura-btn-ghost" style={{ cursor: 'pointer' }}>
+            <label className="sakura-btn sakura-btn-ghost">
               Upload .tex file
               <input
                 type="file"
                 accept=".tex,.txt"
                 onChange={handleFileUpload}
-                style={{ display: 'none' }}
+                className="visually-hidden"
               />
             </label>
             <button
@@ -108,7 +107,8 @@ d &= e + f
         </div>
 
         <div className="sakura-card">
-          <label className="sakura-label">Rendered Output</label>
+          <h2 className="sakura-label">Rendered Output</h2>
+          <Announcer message={summary} />
           <div className="latex-output">
             {renderedBlocks.length === 0 ? (
               <p style={{ color: 'var(--s-ink-soft)', textAlign: 'center', padding: '2rem' }}>
@@ -134,7 +134,7 @@ d &= e + f
       </div>
 
       <div className="sakura-card mt-3">
-        <h3 className="sakura-heading sakura-heading-sm mb-2">Supported Environments</h3>
+        <h2 className="sakura-heading sakura-heading-sm mb-2">Supported Environments</h2>
         <div className="flex gap-1 flex-wrap">
           <span className="sakura-badge sakura-badge-petal">$...$</span>
           <span className="sakura-badge sakura-badge-petal">$$...$$</span>

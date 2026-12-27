@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import Head from 'next/head';
 import katex from 'katex';
+import Announcer from '../components/Announcer';
 
 const OPERATIONS = [
   { value: 'simplify', label: 'Simplify', hint: 'e.g. 2^2+2(2)' },
@@ -139,7 +140,7 @@ export default function Newton() {
 
       <div className="page-header">
         <h1>Newton <span>Symbolic Math</span></h1>
-        <p>Simplify, factor, derive, integrate, and more — powered by the Newton API.</p>
+        <p>Simplify, factor, derive, integrate, and more. Expressions are sent to the online Newton API.</p>
       </div>
 
       <div className="grid-2">
@@ -154,12 +155,16 @@ export default function Newton() {
                 value={expression}
                 onChange={(e) => setExpression(e.target.value)}
                 placeholder={selected.hint}
+                aria-describedby="newton-hint"
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
                 autoFocus
               />
             </div>
 
-            <div className="mb-3">
-              <label className="sakura-label">Operation</label>
+            <fieldset className="sakura-fieldset mb-3">
+              <legend className="sakura-label">Operation</legend>
               <div className="sakura-radio-group">
                 {OPERATIONS.map((op) => (
                   <label key={op.value} className="sakura-radio">
@@ -174,22 +179,22 @@ export default function Newton() {
                   </label>
                 ))}
               </div>
-            </div>
+            </fieldset>
 
             <button type="submit" className="sakura-btn sakura-btn-primary" disabled={loading || !expression.trim()}>
               {loading ? 'Computing…' : 'Compute'}
             </button>
 
-            <p className="mt-2" style={{ fontSize: '0.75rem', color: 'var(--s-ink-soft)' }}>
+            <p id="newton-hint" className="mt-2" style={{ fontSize: '0.75rem', color: 'var(--s-ink-soft)' }}>
               Format for the selected operation: {selected.hint}
             </p>
           </form>
 
-          {error && <div className="sakura-error mt-2">{error}</div>}
+          <Announcer message={error ? `Error: ${error}` : (result ? `Result: ${result.result}` : '')} />
         </div>
 
         <div className="sakura-card">
-          <h3 className="sakura-heading sakura-heading-sm mb-2">Result</h3>
+          <h2 className="sakura-heading sakura-heading-sm mb-2">Result</h2>
           {katexHtml ? (
             <div className="result-display newton-result" dangerouslySetInnerHTML={{ __html: katexHtml }} />
           ) : (
